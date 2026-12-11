@@ -14,6 +14,7 @@ import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.entity.movement.MovementStatesComponent;
 import com.hypixel.hytale.server.core.event.events.ecs.BreakBlockEvent;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.server.core.universe.world.storage.ChunkGrid;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.core.util.Config;
 
@@ -39,6 +40,9 @@ public class VeinMiningSystem extends EntityEventSystem<EntityStore, BreakBlockE
     public void handle(int index, @Nonnull ArchetypeChunk<EntityStore> archetypeChunk, @Nonnull Store<EntityStore> store, @Nonnull CommandBuffer<EntityStore> commandBuffer, @Nonnull BreakBlockEvent event) {
         if (event.isCancelled()) return;
         if (MiningManager.IS_VEIN_MINING.get()) return;
+
+        ChunkGrid chunkGrid = event.getChunkGrid();
+        if (chunkGrid != null && (!chunkGrid.isMainChunkGrid() || chunkGrid.getAttachedEntityReference() != null)) return;
 
         Ref<EntityStore> ref = archetypeChunk.getReferenceTo(index);
         PlayerRef playerRef = store.getComponent(ref, PlayerRef.getComponentType());
@@ -85,12 +89,13 @@ public class VeinMiningSystem extends EntityEventSystem<EntityStore, BreakBlockE
         int effectiveLimit = cfg.getEffectiveLimit(uuid, group, isAdmin);
 
         if (player.getWorld() != null) {
+            ChunkGrid targetGrid = (chunkGrid != null) ? chunkGrid : player.getWorld().getChunkStore();
             event.setCancelled(true);
-            MiningManager.setBlock(player.getWorld(), targetPos.x, targetPos.y, targetPos.z, "Empty", PERFORM_BLOCK_UPDATE);
+            MiningManager.setBlock(targetGrid, targetPos.x, targetPos.y, targetPos.z, "Empty", PERFORM_BLOCK_UPDATE);
 
             CompletableFuture.runAsync(() -> {
                 if (player.getWorld() == null) return;
-                miningManager.performVeinMine(player, ref, targetPos, blockId, blockType, store, uuid, effectiveLimit);
+                miningManager.performVeinMine(player, ref, targetPos, blockId, blockType, store, uuid, effectiveLimit, targetGrid);
             }, player.getWorld());
         }
     }

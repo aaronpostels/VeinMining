@@ -34,6 +34,7 @@ import com.hypixel.hytale.server.core.universe.world.SoundUtil;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.accessor.SectionReader;
 import com.hypixel.hytale.server.core.universe.world.chunk.BlockOperations;
+import com.hypixel.hytale.server.core.universe.world.storage.ChunkGrid;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.core.util.Config;
@@ -79,17 +80,16 @@ public class MiningManager {
         return type != null ? type : BlockType.EMPTY;
     }
 
-    public static boolean setBlock(World world, int x, int y, int z, String blockName, int flags) {
-        if (world == null) return false;
-        ChunkStore cs = world.getChunkStore();
-        Ref<ChunkStore> sectionRef = cs.getChunkSectionReferenceAtBlock(x, y, z);
+    public static boolean setBlock(ChunkGrid chunkGrid, int x, int y, int z, String blockName, int flags) {
+        if (chunkGrid == null) return false;
+        Ref<ChunkStore> sectionRef = chunkGrid.getChunkSectionReferenceAtBlock(x, y, z);
         if (sectionRef == null || !sectionRef.isValid()) return false;
         int blockId = "Empty".equalsIgnoreCase(blockName) ? 0 : BlockType.getAssetMap().getIndex(blockName);
         BlockType blockType = (blockId == 0) ? BlockType.EMPTY : BlockType.getAssetMap().getAsset(blockId);
-        return BlockOperations.setBlock(cs, sectionRef, x, y, z, blockId, blockType, 0, 0, flags);
+        return BlockOperations.setBlock(chunkGrid, sectionRef, x, y, z, blockId, blockType, 0, 0, flags);
     }
 
-    public void performVeinMine(Player player, Ref<EntityStore> pRef, Vector3i startPos, String targetId, BlockType startBlockType, Store<EntityStore> store, String uuid, int effectiveLimit) {
+    public void performVeinMine(Player player, Ref<EntityStore> pRef, Vector3i startPos, String targetId, BlockType startBlockType, Store<EntityStore> store, String uuid, int effectiveLimit, ChunkGrid chunkGrid) {
         VeinMiningConfig cfg = config.get();
         PlayerRef playerRef = store.getComponent(pRef, PlayerRef.getComponentType());
         boolean isAdmin = playerRef.hasPermission("veinmining.admin");
@@ -217,7 +217,7 @@ public class MiningManager {
             try {
                 for (Vector3i pos : finalBlocks) {
                     if (pos.equals(startPos)) continue;
-                    List<ItemStack> drops = breakBlockAndGetDrops(world, pos, isCreative, dropMode, store, pRef, tool, toolId);
+                    List<ItemStack> drops = breakBlockAndGetDrops(world, chunkGrid, pos, isCreative, dropMode, store, pRef, tool, toolId);
                     if (bundling) {
                         bundleAccumulator.addAll(drops);
                     } else {
@@ -235,26 +235,26 @@ public class MiningManager {
             if (playerRefComp != null) playSound(playerRefComp, "SFX_Pickaxe_T2_Impact_Nice", 7.0f, 0.7f);
         } else {
             if (playerRefComp != null) playSound(playerRefComp, "SFX_Pickaxe_T2_Impact_Nice", 7.0f, 0.7f);
-            scheduleSpreadingBreak(playerRefComp, pRef, world, store, finalBlocks, 0, dropMode, rand, isCreative, tool, toolId, startPos, bundling, bundleAccumulator);
+            scheduleSpreadingBreak(playerRefComp, pRef, world, chunkGrid, store, finalBlocks, 0, dropMode, rand, isCreative, tool, toolId, startPos, bundling, bundleAccumulator);
         }
     }
 
-    private List<ItemStack> breakBlockAndGetDrops(World world, Vector3i pos, boolean isCreative, String dropMode, Store<EntityStore> store, Ref<EntityStore> entityRef, ItemStack tool, String toolId) {
+    private List<ItemStack> breakBlockAndGetDrops(World world, ChunkGrid chunkGrid, Vector3i pos, boolean isCreative, String dropMode, Store<EntityStore> store, Ref<EntityStore> entityRef, ItemStack tool, String toolId) {
         List<ItemStack> drops = new ArrayList<>();
         BlockType type = getBlockType(world, pos.x, pos.y, pos.z);
         if (type == null) return drops;
 
-        BreakBlockEvent breakEvent = new BreakBlockEvent(tool, pos, type);
+        BreakBlockEvent breakEvent = new BreakBlockEvent(chunkGrid, tool, pos, type);
         store.invoke(entityRef, breakEvent);
 
         if (!isCreative) {
             drops.addAll(getRealDrops(world, pos, type, toolId));
         }
-        setBlock(world, pos.x, pos.y, pos.z, "Empty", PERFORM_BLOCK_UPDATE);
+        setBlock(chunkGrid, pos.x, pos.y, pos.z, "Empty", PERFORM_BLOCK_UPDATE);
         return drops;
     }
 
-    private void scheduleSpreadingBreak(PlayerRef playerRef, Ref<EntityStore> entityRef, World world, Store<EntityStore> store, List<Vector3i> blocks, int index, String dropMode, Random rand, boolean isCreative, ItemStack tool, String toolId, Vector3i sourcePos, boolean bundling, List<ItemStack> accumulator) {
+    private void scheduleSpreadingBreak(PlayerRef playerRef, Ref<EntityStore> entityRef, World world, ChunkGrid chunkGrid, Store<EntityStore> store, List<Vector3i> blocks, int index, String dropMode, Random rand, boolean isCreative, ItemStack tool, String toolId, Vector3i sourcePos, boolean bundling, List<ItemStack> accumulator) {
         if (index >= blocks.size()) {
             if (bundling && accumulator != null && !accumulator.isEmpty()) {
                 List<ItemStack> merged = mergeDrops(accumulator);
@@ -273,7 +273,7 @@ public class MiningManager {
             }
             IS_VEIN_MINING.set(true);
             try {
-                List<ItemStack> drops = breakBlockAndGetDrops(world, pos, isCreative, dropMode, store, entityRef, tool, toolId);
+                List<ItemStack> drops = breakBlockAndGetDrops(world, chunkGrid, pos, isCreative, dropMode, store, entityRef, tool, toolId);
                 if (bundling && accumulator != null) {
                     accumulator.addAll(drops);
                 } else {
@@ -284,7 +284,7 @@ public class MiningManager {
             }
             ACTIVE_VEINS.remove(pos);
         }
-        CompletableFuture.delayedExecutor(4L + rand.nextInt(5), TimeUnit.MILLISECONDS, world).execute(() -> scheduleSpreadingBreak(playerRef, entityRef, world, store, blocks, end, dropMode, rand, isCreative, tool, toolId, sourcePos, bundling, accumulator));
+        CompletableFuture.delayedExecutor(4L + rand.nextInt(5), TimeUnit.MILLISECONDS, world).execute(() -> scheduleSpreadingBreak(playerRef, entityRef, world, chunkGrid, store, blocks, end, dropMode, rand, isCreative, tool, toolId, sourcePos, bundling, accumulator));
     }
 
     private List<ItemStack> mergeDrops(List<ItemStack> drops) {
