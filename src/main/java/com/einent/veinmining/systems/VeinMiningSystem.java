@@ -13,6 +13,8 @@ import com.hypixel.hytale.server.core.entity.UUIDComponent;
 import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.entity.movement.MovementStatesComponent;
 import com.hypixel.hytale.server.core.event.events.ecs.BreakBlockEvent;
+import com.hypixel.hytale.server.core.inventory.InventoryComponent;
+import com.hypixel.hytale.server.core.inventory.ItemStack;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkGrid;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
@@ -22,6 +24,7 @@ import javax.annotation.Nonnull;
 
 import org.joml.Vector3i;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 public class VeinMiningSystem extends EntityEventSystem<EntityStore, BreakBlockEvent> {
@@ -55,6 +58,7 @@ public class VeinMiningSystem extends EntityEventSystem<EntityStore, BreakBlockE
         VeinMiningConfig cfg = config.get();
         String uuid = uuidComp.getUuid().toString();
         boolean isAdmin = playerRef.hasPermission("veinmining.admin");
+        if (!cfg.isModEnabled(uuid, isAdmin)) return;
         VeinMiningConfig.GroupSettings group = cfg.resolveGroup(player);
 
         String targetMode = cfg.getValidatedTargetMode(uuid, group, isAdmin);
@@ -83,6 +87,21 @@ public class VeinMiningSystem extends EntityEventSystem<EntityStore, BreakBlockE
             if (!blockId.contains("Ore_") || blockId.contains("_Cracked")) {
                 return;
             }
+        }
+
+        if (cfg.getBlockBlacklist().contains(blockId)) return;
+        List<String> blockWhitelist = cfg.getBlockWhitelist();
+        if (!blockWhitelist.isEmpty() && !blockWhitelist.contains(blockId)) return;
+
+        if (cfg.isRequireValidTool()) {
+            ItemStack tool = InventoryComponent.getItemInHand(store, ref);
+            if (tool == null || tool.isEmpty()) return;
+            String toolId = tool.getItem().getId();
+            boolean isValid = false;
+            for (String allowedTool : cfg.getValidTools()) {
+                if (toolId.contains(allowedTool)) { isValid = true; break; }
+            }
+            if (!isValid) return;
         }
 
         Vector3i targetPos = event.getTargetBlock();

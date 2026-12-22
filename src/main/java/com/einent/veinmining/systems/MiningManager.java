@@ -324,6 +324,7 @@ public class MiningManager {
         String dlid = null; String iid = null; int qty = 1;
         if (g.getBreaking() != null) { dlid = g.getBreaking().getDropListId(); iid = g.getBreaking().getItemId(); qty = g.getBreaking().getQuantity(); }
         else if (g.getSoft() != null) { dlid = g.getSoft().getDropListId(); iid = g.getSoft().getItemId(); }
+        else if (g.getHarvest() != null) { dlid = g.getHarvest().getDropListId(); iid = g.getHarvest().getItemId(); }
         if (dlid != null || iid != null) {
             if (dlid != null && GET_DROPS_METHOD != null && ITEM_MODULE_INSTANCE != null) try {
                 for (int i = 0; i < qty; i++) {

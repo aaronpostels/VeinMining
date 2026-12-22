@@ -1,7 +1,7 @@
 {
     "Group": "EineNT",
     "Name": "VeinMining",
-    "Version": "2.6.0",
+    "Version": "2.6.1",
     "Description": "Instantly mine connected ores and blocks by holding the Walk key (LEFT ALT). /veinmining to configure.",
     "Authors": [
         {
